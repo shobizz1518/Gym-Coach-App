@@ -1,2 +1,15 @@
 node_modules
 data.json
+
+# Purchased anatomy source assets are never committed.
+*.blend
+*.glb
+*.gltf
+*.fbx
+*.obj
+*.stl
+*.ply
+*.rar
+*.zip
+private-anatomy/
+private-textures/
