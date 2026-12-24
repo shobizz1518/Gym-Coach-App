@@ -167,6 +167,31 @@ http.createServer(async (req, res) => {
       }
       return send(res, 404, { error: 'not_found' });
     }
+    // Only rendered previews are served here. Source rigs, textures and models are never deployed.
+    if (p.startsWith('/anatomy/')) {
+      const match = p.match(/^\/anatomy\/(male|female)\/([A-Za-z0-9_]+)\.mp4$/);
+      if (!match || !['GET', 'HEAD'].includes(req.method)) return send(res, 404, 'Not found', { 'Content-Type': 'text/plain' });
+      const file = path.join(ROOT, 'anatomy', match[1], match[2] + '.mp4');
+      let info; try { info = fs.statSync(file); } catch { return send(res, 404, 'Not found', { 'Content-Type': 'text/plain' }); }
+      if (!info.isFile() || !info.size) return send(res, 404, 'Not found', { 'Content-Type': 'text/plain' });
+      const size = info.size, headers = { 'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes', 'Cache-Control': 'public, max-age=3600' };
+      let start = 0, end = size - 1, status = 200;
+      if (req.headers.range) {
+        const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range);
+        if (range && (range[1] || range[2])) {
+          if (range[1]) { start = Number(range[1]); end = range[2] ? Math.min(Number(range[2]), size - 1) : size - 1; }
+          else { const suffix = Number(range[2]); start = Math.max(0, size - suffix); }
+        }
+        if (!range || (!range[1] && !range[2]) || !Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || start >= size || end < start) {
+          res.writeHead(416, { ...headers, 'Content-Range': 'bytes */' + size }); return res.end();
+        }
+        status = 206; headers['Content-Range'] = 'bytes ' + start + '-' + end + '/' + size;
+      }
+      headers['Content-Length'] = end - start + 1;
+      res.writeHead(status, headers);
+      if (req.method === 'HEAD') return res.end();
+      const stream = fs.createReadStream(file, { start, end }); stream.on('error', () => res.destroy()); res.on('close', () => stream.destroy()); return stream.pipe(res);
+    }
     // static files
     let f = p === '/' ? '/index.html' : p;
     f = path.normalize(path.join(ROOT, f));

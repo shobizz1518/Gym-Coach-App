@@ -198,6 +198,8 @@ option{background:#141027;color:#fff}
 .cdburn{margin-top:10px;padding:8px 10px;border-radius:10px;background:rgba(236,72,153,.1)}.wttrend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;margin:6px 0 10px}.wttrend .down{color:#86efac}.wttrend .upw{color:#f9a8d4}
 .formtip{margin:8px 0 2px;padding:9px 12px;border-radius:12px;background:rgba(59,130,246,.1);border:1px solid rgba(96,165,250,.25);font-size:14px}.formtip b{color:#93c5fd;margin-right:4px}.formtips li::marker{color:#60a5fa}
 html,body,button,a,input,select,label,.row,.card{touch-action:manipulation}
+
+.anatframe{background:#292a33;border-radius:16px;overflow:hidden;position:relative}.anatframe video[hidden]{display:none}.anatframe video{display:block;width:100%;height:auto;max-height:360px;aspect-ratio:1/1;object-fit:contain;background:#292a33}.anatcontrols{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px}.anatcontrols .segs{margin:0}.anatnote{padding:0 12px 10px;font-size:12px;color:var(--muted);line-height:1.4}.anatreduced{padding:10px}
 </style>
 </head>
 <body>
@@ -213,6 +215,7 @@ html,body,button,a,input,select,label,.row,.card{touch-action:manipulation}
 </nav>
 <div id="sheet"></div>
 <div id="toast"></div>
+<script src="./anatomy-manifest.js"></script>
 <script>
 // ===== Exercise library + animated demo engine =====
 const D2R = Math.PI / 180;
@@ -2570,7 +2573,7 @@ let S = getState(PROFILES.current);
 const curPid = () => PROFILES.current;
 const curProfile = () => PROFILES.list.find(p => p.id === PROFILES.current) || PROFILES.list[0];
 
-const UI = { tab: 'train', macroDate: dateKey(), sheet: null, expanded: {}, progEx: null, confirm: null, editFoods: false, routineOpen: null, editSplit: null, build: null, lib: { parts: [], eq: [], q: '' }, view: 'motion' };
+const UI = { tab: 'train', macroDate: dateKey(), sheet: null, expanded: {}, progEx: null, confirm: null, editFoods: false, routineOpen: null, editSplit: null, build: null, lib: { parts: [], eq: [], q: '' }, view: 'anatomy' };
 
 // ---------- Persistence (account sync + device copy) ----------
 const Sync = { db: null, col: null, status: 'device', timers: {}, busy: {}, again: {} };
@@ -3674,11 +3677,20 @@ async function lkAdd() {
 
 // ---------- Demo panel (motion / front / back muscle maps) ----------
 function demoPanel(id) {
-  const v = UI.view === '3d' ? 'motion' : (UI.view || 'motion');
+  const clip = (window.GYM_ANATOMY_CLIPS || {})[id];
+  const v = UI.view === '3d' || (UI.view === 'anatomy' && !clip) ? 'motion' : (UI.view || 'motion');
+  const choices = clip ? [['anatomy', 'Anatomy'], ['motion', 'Motion'], ['front', 'Front'], ['back', 'Back']] : [['motion', 'Motion'], ['front', 'Front'], ['back', 'Back']];
+  const model = UI.anatomyModel || ((S.settings.profile || {}).sex === 'f' ? 'female' : 'male');
+  const alternate = Boolean((window.GYM_ANATOMY_ALT || {})[id]);
+  const angle = alternate && (!UI.anatomyAngles || UI.anatomyAngles[id] !== 'primary') ? 'alternate' : 'primary';
+  const videoName = clip + (angle === 'alternate' ? '_alt' : '');
+  const angleButton = alternate ? `<button class="btn small ghost" data-act="anatomy-angle" data-id="${esc(id)}" aria-label="Switch anatomy viewing angle">Angle ${angle === 'alternate' ? '2' : '1'} ↻</button>` : '';
   const mt = musclesText(id);
-  const seg = `<div class="segs vseg">${[['motion', 'Motion'], ['front', 'Front'], ['back', 'Back']].map(([k, l]) => `<button class="${v === k ? 'on' : ''}" data-act="view" data-v="${k}">${l}</button>`).join('')}</div>`;
+  const seg = `<div class="segs vseg">${choices.map(([k, l]) => `<button class="${v === k ? 'on' : ''}" data-act="view" data-v="${k}">${l}</button>`).join('')}</div>`;
   const [pm, sm] = MM[id] || [[], []];
-  const inner = v === 'motion'
+  const inner = v === 'anatomy'
+    ? `<div class="anatframe"><video controls ${window.matchMedia('(prefers-reduced-motion: reduce)').matches ? '' : 'autoplay'} loop muted playsinline preload="metadata" src="./anatomy/${esc(model)}/${esc(videoName)}.mp4" aria-label="${esc(EXERCISES[id].name)} anatomy animation" onerror="this.hidden=true;this.parentElement.querySelector('.anatreduced').hidden=false"><p>Video playback is not supported.</p></video><div class="anatreduced" hidden>Animation unavailable. Select Motion for the existing demonstration.</div></div><div class="anatcontrols"><div class="segs"><button data-act="anatomy-model" data-model="male" class="${model === 'male' ? 'on' : ''}">Male</button><button data-act="anatomy-model" data-model="female" class="${model === 'female' ? 'on' : ''}">Female</button></div>${angleButton || '<span class="small muted">Anatomy preview</span>'}</div><p class="anatnote">Shows the body motion and highlighted muscle group. Select Motion for the equipment and movement cues.</p>`
+    : v === 'motion'
     ? `${demoSvg(id, 'big')}<div class="phase" data-phase="${id}"></div><div class="dctl"><button data-act="dpause">${DEMO.paused ? '\u25b6 Play' : '\u23f8 Pause'}</button><button data-act="dspeed" class="${DEMO.speed < 1 ? 'on' : ''}">\ud83d\udc22 Slow</button></div><div class="legend"><span><i class="lp"></i>Movement path</span><span class="muted">Tap Front or Back to see the muscles worked</span></div>`
     : `<svg class="demo big map" viewBox="0 0 260 330">${bodyMap(id, v)}</svg><div class="legend"><span><i class="lm"></i>Main muscles</span><span><i class="ls2"></i>Also working</span></div>`;
   return `${seg}<div class="demowrap">${inner}</div><div class="mtext"><b>Main:</b> ${mt.p.join(', ') || '—'}${mt.s.length ? ` <span class="muted">· Also: ${mt.s.join(', ')}</span>` : ''}</div>`;
@@ -4121,7 +4133,7 @@ document.addEventListener('click', ev => {
     case 'set-cycle': S.settings.cycle = +b.dataset.i; touch('settings'); render(); break;
     case 'rest-done': S.settings.cycle = (S.settings.cycle + 1) % routine().length; touch('settings'); toast('Rest day done'); render(); break;
     case 'start': startWorkout(+b.dataset.i); break;
-    case 'info': UI.sheet = 'info:' + b.dataset.id; if (UI.view !== 'motion') UI.view = bestView(b.dataset.id); render(); const pn = document.querySelector('#sheet .panel'); if (pn) pn.scrollTop = 0; break;
+    case 'info': UI.sheet = 'info:' + b.dataset.id; if (!['motion', 'anatomy'].includes(UI.view)) UI.view = bestView(b.dataset.id); render(); const pn = document.querySelector('#sheet .panel'); if (pn) pn.scrollTop = 0; break;
     case 'close': UI.sheet = null; render(); break;
     case 'sheet': if (b.dataset.s === 'build') UI.build = { parts: [], picked: [], save: S.settings.activeSplit }; UI.sheet = b.dataset.s; render(); break;
     case 'len-ex': { const day = routine()[S.settings.cycle]; if (!day) break; if (activeSplit().live) { toast('You’re following someone’s plan. Copy it to change the length.'); break; } if (+b.dataset.d > 0) { const id = addExToDay(day); if (!id) { toast('No more exercises fit this day'); break; } toast(`Added ${EXERCISES[id].name}`); } else if (day.ex.length > 1) { const e = day.ex.pop(); toast(`Removed ${(EXERCISES[e.id] || {}).name || 'an exercise'}`); } touch('settings'); render(); break; }
@@ -4200,6 +4212,8 @@ document.addEventListener('click', ev => {
     case 'set-code': { const v = ($('#gc-in').value || '').trim(); if (!v) break; GROUP.code = v; localSet('gymapp.code', v); UI.sheet = null; Sync.col = null; render(); initSync(); break; }
     case 'del-prof': if (UI.confirm !== 'delprof:' + b.dataset.id) { UI.confirm = 'delprof:' + b.dataset.id; render(); } else { UI.confirm = null; deleteProfile(b.dataset.id); toast('Person deleted'); } break;
     case 'view': UI.view = b.dataset.v; render(); break;
+    case 'anatomy-angle': { const id = b.dataset.id; if ((window.GYM_ANATOMY_ALT || {})[id]) { UI.anatomyAngles = UI.anatomyAngles || {}; UI.anatomyAngles[id] = UI.anatomyAngles[id] === 'primary' ? 'alternate' : 'primary'; render(); } break; }
+    case 'anatomy-model': if (['male','female'].includes(b.dataset.model)) { UI.anatomyModel = b.dataset.model; render(); } break;
     case 'hv': UI.hv = b.dataset.v; render(); break;
     case 'dpause': DEMO.paused = !DEMO.paused; b.textContent = DEMO.paused ? '\u25b6 Play' : '\u23f8 Pause'; break;
     case 'dspeed': DEMO.speed = DEMO.speed < 1 ? 1 : 0.45; b.classList.toggle('on', DEMO.speed < 1); break;
