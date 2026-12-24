@@ -47,7 +47,7 @@ p{margin:8px 0}
 .chev{color:var(--mut);font-size:22px}.st{color:#f0abfc;font-weight:700;font-size:14px}
 .up{color:var(--ok);font-weight:700}
 .thumb{width:64px;height:61px;flex:none;background:radial-gradient(circle at 50% 40%,#231a44,#0e0b1c);border:1px solid var(--line);border-radius:12px;overflow:hidden;display:block}
-.thumb svg{width:100%;height:100%}
+.thumb svg,.thumb img{width:100%;height:100%;object-fit:cover}.thumb img{display:block;background:#292a33}
 .demo{display:block}
 .demowrap{position:relative;background:radial-gradient(ellipse at 50% 35%,#2a1d52,#0d0a1a 72%);border:1px solid rgba(216,180,254,.14);border-radius:18px;margin:10px 0;overflow:hidden}
 .demo.big{width:100%;height:auto;max-height:40vh;aspect-ratio:200/190;margin:0 auto}
@@ -199,7 +199,7 @@ option{background:#141027;color:#fff}
 .formtip{margin:8px 0 2px;padding:9px 12px;border-radius:12px;background:rgba(59,130,246,.1);border:1px solid rgba(96,165,250,.25);font-size:14px}.formtip b{color:#93c5fd;margin-right:4px}.formtips li::marker{color:#60a5fa}
 html,body,button,a,input,select,label,.row,.card{touch-action:manipulation}
 
-.anatframe{background:#292a33;border-radius:16px;overflow:hidden;position:relative}.anatframe video[hidden]{display:none}.anatframe video{display:block;width:100%;height:auto;max-height:360px;aspect-ratio:1/1;object-fit:contain;background:#292a33}.anatcontrols{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px}.anatcontrols .segs{margin:0}.anatnote{padding:0 12px 10px;font-size:12px;color:var(--muted);line-height:1.4}.anatreduced{padding:10px}
+.timedinputs{grid-template-columns:1fr!important}.anatframe{background:#292a33;border-radius:16px;overflow:hidden;position:relative}.anatframe video[hidden]{display:none}.anatframe video{display:block;width:100%;height:auto;max-height:360px;aspect-ratio:1/1;object-fit:contain;background:#292a33}.anatcontrols{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px}.anatcontrols .segs{margin:0;flex:1;max-width:245px}.anatcontrols .segs button,.anatcontrols>button,.vseg button{min-height:44px;touch-action:manipulation}.anatcontrols{flex-wrap:wrap}.anatnote{padding:0 12px 10px;font-size:12px;color:var(--mut);line-height:1.45}.anatreduced{padding:10px}@media(max-width:380px){.anatcontrols{padding:8px;gap:5px}.anatcontrols .segs{min-width:145px}.anatcontrols>button{flex:0 0 auto}.vseg button{font-size:12px;padding:6px 3px}.anatframe video{max-height:46vh}}
 </style>
 </head>
 <body>
@@ -1187,6 +1187,14 @@ const EXERCISES = {
       props: [{ t: 'floor' }, { t: 'line', a: [20, 164], b: [150, 122], w: 7, c: C.machL }, { t: 'line', a: [60, 158], b: [60, 186], w: 4 }, { t: 'line', a: [140, 128], b: [140, 186], w: 4 }, { t: 'pad', at: [156, 110], r: 5 }, { t: 'pad', at: [152, 124], r: 5 }] }
   },
 };
+// The additional pack exercises are separate variants, not substitutions for existing movements.
+const anatomyCatalog = window.GYM_ANATOMY_EXERCISES || {};
+for (const [id, ex] of Object.entries(anatomyCatalog)) if (!EXERCISES[id]) EXERCISES[id] = ex;
+const isTimed = id => !!(EXERCISES[id] || {}).timed;
+const unitFor = id => isTimed(id) ? 'sec' : 'reps';
+const setText = (id, z) => isTimed(id) ? z.r + ' sec' : z.w + '×' + z.r;
+const anatomySex = () => UI.anatomyModel || ((S.settings.profile || {}).sex === 'f' ? 'female' : 'male');
+const anatomyDefaultAngle = id => !EXERCISES[id]?.anatomyOnly || EXERCISES[id]?.preferredAngle === 'alternate' ? 'alternate' : 'primary';
 
 // Animation: 0..1 progress with hold phases. Returns [t, phaseIndex]
 // one rep: smooth lift (1.4 s), brief squeeze, slow controlled lowering (2 s), short reset
@@ -1350,6 +1358,7 @@ const MM = {
   bb_hip_thrust: [['glutes'], ['hamstrings', 'adductors']], cable_kickback: [['glutes'], ['hamstrings']], db_back_ext: [['lowerback', 'glutes'], ['hamstrings']], cable_pullover: [['lats'], ['triceps', 'abs']], decline_situp: [['abs'], ['obliques']],
   machine_dip: [['triceps'], ['chest', 'delts']], back_ext: [['lowerback', 'glutes'], ['hamstrings']], pushup: [['chest'], ['triceps', 'delts', 'abs']], hanging_knee: [['abs'], ['obliques']],
 };
+for (const [id, ex] of Object.entries(anatomyCatalog)) MM[id] = [ex.primary, ex.secondary];
 const BACK_FIRST = new Set(['lats', 'midback', 'triceps', 'glutes', 'hamstrings', 'lowerback']);
 const FRONT_FORCE = new Set(['db_sumo']);
 function bestView(id) { const m = MM[id]; if (FRONT_FORCE.has(id)) return 'front'; return m && m[0].some(x => BACK_FIRST.has(x)) ? 'back' : 'front'; }
@@ -2791,7 +2800,10 @@ function lastFor(exId, beforeTs = Infinity) {
 const e1rm = (w, reps) => w * (1 + reps / 30);
 function suggestion(exId, target) {
   const last = lastFor(exId);
-  const inc = (EXERCISES[exId] || {}).inc || 5;
+  if (isTimed(exId)) return { w: 0, note: last ? 'Aim for a comfortable, controlled hold; last best: ' + Math.max(...last.sets.map(z => z.r)) + ' sec.' : 'Start with a comfortable hold; stop when you lose form.' };
+  const exercise = EXERCISES[exId] || {};
+  if (exercise.anatomyOnly && (exercise.bw || exercise.equipment === 'Ab wheel')) return { w: last ? (last.sets[last.sets.length - 1].w || 0) : 0, note: 'Use a controlled bodyweight movement; aim for the target reps without losing form.' };
+  const inc = exercise.inc || 5;
   if (!last) return { w: '', note: 'First time: pick a weight you can do for ' + target.hi + ' clean reps, stopping 1–2 reps short of failure.' };
   const top = Math.max(...last.sets.map(s => s.w));
   const work = last.sets.filter(s => s.w === top);
@@ -2847,8 +2859,8 @@ function startWorkout(dayIdx, custom) {
 function curEx() { return S.active && S.active.ex[S.active.i]; }
 function logSet() {
   const a = S.active, e = curEx(); if (!e) return;
-  const w = num($('#in-w').value), reps = Math.round(num($('#in-r').value));
-  if (reps <= 0) { toast('Enter how many reps you did'); return; }
+  const timed = isTimed(e.id), w = timed ? 0 : num($('#in-w').value), reps = Math.round(num($('#in-r').value));
+  if (reps <= 0) { toast(timed ? 'Enter how many seconds you held' : 'Enter how many reps you did'); return; }
   e.sets.push({ w, r: reps, t: Date.now() });
   a.lastTs = Date.now();
   buzz(30);
@@ -2889,7 +2901,11 @@ function toast(msg, action) {
 
 // ---------- Demo animation loop ----------
 let demoStart = performance.now();
-function demoSvg(id, cls = '') { return `<svg class="demo ${cls}" viewBox="0 0 200 190" data-demo="${id}" aria-label="Animated demo of ${esc((EXERCISES[id] || {}).name)}"></svg>`; }
+function demoSvg(id, cls = '') {
+  const clip = (window.GYM_ANATOMY_CLIPS || {})[id], ex = EXERCISES[id] || {};
+  if (clip && (!cls.includes('big') || ex.anatomyOnly)) return `<img loading="lazy" decoding="async" width="64" height="61" src="./anatomy-posters/${esc(anatomySex())}/${esc(clip)}.jpg" alt="Anatomy preview of ${esc(ex.name)}">`;
+  return `<svg class="demo ${cls}" viewBox="0 0 200 190" data-demo="${id}" aria-label="Animated demo of ${esc(ex.name)}"></svg>`;
+}
 const DEMO = { speed: 1, paused: false, vt: 0, last: 0 };
 function animate(now) {
   const dt = DEMO.last ? Math.min(100, now - DEMO.last) : 0; DEMO.last = now;
@@ -2929,8 +2945,8 @@ function render() {
   tick();
 }
 
-function exLine(e) { return `${e.sets} × ${e.lo}–${e.hi} reps · rest ${e.rest}s`; }
-function lastLine(id) { const l = lastFor(id); return l ? `Last: ${l.sets.map(s => `${s.w}×${s.r}`).join(', ')}` : 'No history yet'; }
+function exLine(e) { return `${e.sets} × ${e.lo}–${e.hi} ${unitFor(e.id)} · rest ${e.rest}s`; }
+function lastLine(id) { const l = lastFor(id); return l ? `Last: ${l.sets.map(s => setText(id, s)).join(', ')}` : 'No history yet'; }
 
 // ---------- Strength: best lifts from workouts and quick max tests ----------
 const LIFTS = [['bb_bench', 'Bench press'], ['bb_squat', 'Squat'], ['bb_deadlift', 'Deadlift'], ['bb_ohp', 'Overhead press'], ['bb_row', 'Barbell row']];
@@ -3302,16 +3318,16 @@ function viewWorkout() {
     <div class="exhead"><div><h2>${esc(ex.name)}</h2><small class="muted">${esc(ex.muscles || '')}</small></div><button class="btn small ghost" data-act="info" data-id="${e.id}">How to</button></div>
     ${demoPanel(e.id)}
     ${recordLine(e.id)}
-    ${(FORM[e.id] || []).length ? `<div class="formtip"><b>Form tip</b> ${esc(FORM[e.id][e.sets.length % FORM[e.id].length])}</div>` : ''}
-    <div class="target">${done ? `<b>All ${e.target.sets} sets done</b>` : `<b>Set ${n} of ${e.target.sets}</b>`} · ${e.target.lo}–${e.target.hi} reps · rest ${e.target.rest}s</div>
-    ${last ? `<div class="lasttime"><span class="muted">Last time (${fmtDate(last.date, { month: 'short', day: 'numeric' })}):</span> ${last.sets.map(s => `<span class="chip">${s.w}×${s.r}</span>`).join('')}</div>` : ''}
+    ${(FORM[e.id] || ex.cues || []).length ? `<div class="formtip"><b>Form tip</b> ${esc((FORM[e.id] || ex.cues)[e.sets.length % (FORM[e.id] || ex.cues).length])}</div>` : ''}
+    <div class="target">${done ? `<b>All ${e.target.sets} sets done</b>` : `<b>Set ${n} of ${e.target.sets}</b>`} · ${e.target.lo}–${e.target.hi} ${unitFor(e.id)} · rest ${e.target.rest}s</div>
+    ${last ? `<div class="lasttime"><span class="muted">Last time (${fmtDate(last.date, { month: 'short', day: 'numeric' })}):</span> ${last.sets.map(s => `<span class="chip">${setText(e.id, s)}</span>`).join('')}</div>` : ''}
     ${!e.sets.length ? `<div class="tip ${sg.up ? 'up' : ''}">${sg.up ? '↑ ' : ''}${esc(sg.note)}</div>` : ''}
-    <div class="inputs">
-      <label>Weight (lb)<div class="stepper"><button data-act="step" data-f="in-w" data-d="-${ex.inc || 5}">−</button><input id="in-w" type="number" inputmode="decimal" value="${wVal}" placeholder="0"><button data-act="step" data-f="in-w" data-d="${ex.inc || 5}">+</button></div></label>
-      <label>Reps<div class="stepper"><button data-act="step" data-f="in-r" data-d="-1">−</button><input id="in-r" type="number" inputmode="numeric" value="${rVal}" placeholder="${e.target.hi}"><button data-act="step" data-f="in-r" data-d="1">+</button></div></label>
+    <div class="inputs ${isTimed(e.id) ? 'timedinputs' : ''}">
+      ${isTimed(e.id) ? '' : `<label>Weight (lb)<div class="stepper"><button data-act="step" data-f="in-w" data-d="-${ex.inc || 5}">−</button><input id="in-w" type="number" inputmode="decimal" value="${wVal}" placeholder="0"><button data-act="step" data-f="in-w" data-d="${ex.inc || 5}">+</button></div></label>`}
+      <label>${isTimed(e.id) ? 'Hold (seconds)' : 'Reps'}<div class="stepper"><button data-act="step" data-f="in-r" data-d="${isTimed(e.id) ? -5 : -1}">−</button><input id="in-r" type="number" inputmode="numeric" value="${rVal}" placeholder="${e.target.hi}"><button data-act="step" data-f="in-r" data-d="${isTimed(e.id) ? 5 : 1}">+</button></div></label>
     </div>
     <button class="btn primary big" data-act="log">✓ Log ${done ? 'extra set' : 'set ' + n}</button>
-    ${e.sets.length ? `<div class="sets">${e.sets.map((s, i) => `<div class="setrow"><span class="sn">${i + 1}</span><span>${s.w} lb × ${s.r}${s.pr ? ' <span class="prtag">🏆 PR</span>' : ''}</span><button class="x" data-act="del-set" data-i="${i}" aria-label="Remove set">✕</button></div>`).join('')}</div>` : ''}
+    ${e.sets.length ? `<div class="sets">${e.sets.map((s, i) => `<div class="setrow"><span class="sn">${i + 1}</span><span>${isTimed(e.id) ? s.r + ' sec' : s.w + ' lb × ' + s.r}${s.pr ? ' <span class="prtag">🏆 PR</span>' : ''}</span><button class="x" data-act="del-set" data-i="${i}" aria-label="Remove set">✕</button></div>`).join('')}</div>` : ''}
   </div>
   <div class="wnav">
     <button class="btn ghost" data-act="goto" data-i="${a.i - 1}" ${a.i === 0 ? 'disabled' : ''}>‹ Prev</button>
@@ -3358,13 +3374,13 @@ function viewSheet() {
     return `<div class="panel restpanel"><div class="eyebrow">Rest</div>
       <div class="ring"><svg viewBox="0 0 120 120"><defs><linearGradient id="rg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3b82f6"/><stop offset=".5" stop-color="#a855f7"/><stop offset="1" stop-color="#ec4899"/></linearGradient></defs><circle cx="60" cy="60" r="52" class="track"/><circle cx="60" cy="60" r="52" class="prog" data-tick="ring" stroke-dasharray="326.7" stroke-dashoffset="0"/></svg><div class="count" data-tick="rest"></div></div>
       <div class="restbtns"><button class="btn ghost" data-act="rest-adj" data-d="-15">−15s</button><button class="btn ghost" data-act="rest-adj" data-d="15">+15s</button></div>
-      <div class="upnext"><span class="thumb">${demoSvg(e.id)}</span><div><small class="muted">Up next</small><b>${esc(ex.name)}</b><small>${nextLabel} · ${w !== '' ? w + ' lb × ' : ''}${e.target.lo}–${e.target.hi}</small></div></div>
+      <div class="upnext"><span class="thumb">${demoSvg(e.id)}</span><div><small class="muted">Up next</small><b>${esc(ex.name)}</b><small>${nextLabel} · ${!isTimed(e.id) && w !== '' ? w + ' lb × ' : ''}${e.target.lo}–${e.target.hi} ${unitFor(e.id)}</small></div></div>
       <button class="btn primary big" data-act="rest-skip">I’m ready, skip rest</button></div>`;
   }
   if (UI.sheet === 'list' && a) {
     return `<div class="panel"><div class="phead"><h3>Exercises</h3><button class="x" data-act="close">✕</button></div>${a.ex.map((x, i) => {
       const ex = EXERCISES[x.id] || { name: x.id }; const st = x.sets.length >= x.target.sets ? '✓' : x.skipped ? 'skipped' : `${x.sets.length}/${x.target.sets}`;
-      return `<div class="wexrow"><button class="row ${i === a.i ? 'cur' : ''}" data-act="goto" data-i="${i}"><span class="thumb">${demoSvg(x.id)}</span><span class="rowtxt"><b>${esc(ex.name)}</b><small>${x.target.sets} × ${x.target.lo}–${x.target.hi}</small></span><span class="st">${st}</span></button>${a.ex.length > 1 ? `<button class="x wexdel ${UI.confirm === 'wdel:' + i ? 'sure' : ''}" data-act="wex-del" data-i="${i}" aria-label="Remove">${UI.confirm === 'wdel:' + i ? 'Remove?' : '✕'}</button>` : ''}</div>`;
+      return `<div class="wexrow"><button class="row ${i === a.i ? 'cur' : ''}" data-act="goto" data-i="${i}"><span class="thumb">${demoSvg(x.id)}</span><span class="rowtxt"><b>${esc(ex.name)}</b><small>${x.target.sets} × ${x.target.lo}–${x.target.hi} ${unitFor(x.id)}</small></span><span class="st">${st}</span></button>${a.ex.length > 1 ? `<button class="x wexdel ${UI.confirm === 'wdel:' + i ? 'sure' : ''}" data-act="wex-del" data-i="${i}" aria-label="Remove">${UI.confirm === 'wdel:' + i ? 'Remove?' : '✕'}</button>` : ''}</div>`;
     }).join('')}<button class="btn primary big" data-act="sheet" data-s="addex">+ Add an exercise</button></div>`;
   }
   if (UI.sheet === 'addex' && a) {
@@ -3397,7 +3413,7 @@ function viewSheet() {
     return `<div class="panel"><div class="phead"><h3>${esc(ex.name)}</h3><button class="x" data-act="close">✕</button></div>
       ${demoPanel(id)}
       <p class="muted">${esc(ex.muscles)}</p><h4>Setup</h4><p>${esc(ex.setup)}</p><h4>Form cues</h4><ul class="ticks">${ex.cues.map(c => `<li>${esc(c)}</li>`).join('')}</ul>${(FORM[id] || []).length ? `<h4>Form tips</h4><ul class="ticks formtips">${FORM[id].map(c => `<li>${esc(c)}</li>`).join('')}</ul>` : ''}
-      <p class="muted small">Tempo: about 1 second up, a short squeeze, 2–3 seconds down. Stop each set 1–2 reps before your form breaks.</p>
+      <p class="muted small">${isTimed(id) ? 'Maintain comfortable, steady breathing and stop the hold before your form breaks.' : 'Tempo: about 1 second up, a short squeeze, 2–3 seconds down. Stop each set 1–2 reps before your form breaks.'}</p>
       ${addToSection(id)}
       <button class="btn ghost" data-act="close">Close</button></div>`;
   }
@@ -3445,15 +3461,16 @@ function viewProgress() {
   const ids = [...new Set(ss.flatMap(s => s.ex.map(e => e.id)))];
   if (ids.length) {
     if (!UI.progEx || !ids.includes(UI.progEx)) UI.progEx = ids[0];
-    const pts = ss.slice().reverse().map(s => { const e = s.ex.find(x => x.id === UI.progEx); if (!e || !e.sets.length) return null; return { x: s.start, y: Math.max(...e.sets.map(z => z.w)), best: e.sets.reduce((b, z) => (z.w > b.w || (z.w === b.w && z.r > b.r)) ? z : b, e.sets[0]) }; }).filter(Boolean);
+    const timedProgress = isTimed(UI.progEx);
+    const pts = ss.slice().reverse().map(s => { const e = s.ex.find(x => x.id === UI.progEx); if (!e || !e.sets.length) return null; return { x: s.start, y: Math.max(...e.sets.map(z => timedProgress ? z.r : z.w)), best: e.sets.reduce((b, z) => (timedProgress ? z.r > b.r : z.w > b.w || (z.w === b.w && z.r > b.r)) ? z : b, e.sets[0]) }; }).filter(Boolean);
     h += `<div class="card"><div class="phead"><h3>Exercise progress</h3></div><select data-act="prog-ex">${ids.map(i => `<option value="${i}" ${i === UI.progEx ? 'selected' : ''}>${esc((EXERCISES[i] || { name: i }).name)}</option>`).join('')}</select>
-      <div class="muted small">Top weight per workout (lb)</div>${lineChart(pts, { fmt: v => v + ' lb' })}
-      <div class="mini">${pts.slice(-5).reverse().map(p => `<div><span class="muted">${fmtDate(p.x, { month: 'short', day: 'numeric' })}</span> best set ${p.best.w} × ${p.best.r}</div>`).join('')}</div></div>`;
+      <div class="muted small">${timedProgress ? 'Longest hold per workout (sec)' : 'Top weight per workout (lb)'}</div>${lineChart(pts, { fmt: v => v + (timedProgress ? ' sec' : ' lb') })}
+      <div class="mini">${pts.slice(-5).reverse().map(p => `<div><span class="muted">${fmtDate(p.x, { month: 'short', day: 'numeric' })}</span> best set ${setText(UI.progEx,p.best)}</div>`).join('')}</div></div>`;
   }
   h += `<div class="card"><div class="phead"><h3>Workout log</h3></div>${ss.length ? ss.map(s => {
     const open = UI.expanded[s.id]; const sets = s.ex.reduce((t, e) => t + e.sets.length, 0);
     return `<div class="logitem"><button class="row" data-act="expand" data-id="${s.id}"><span class="rowtxt"><b>${esc(s.name)} · ${fmtDate(s.start)}</b><small class="muted">${fmtClock((s.end - s.start) / 1000)} · ${s.ex.length} exercises · ${sets} sets</small></span><span class="chev">${open ? '⌄' : '›'}</span></button>
-      ${open ? `<div class="logdetail">${s.ex.map(e => `<div><b>${esc((EXERCISES[e.id] || { name: e.id }).name)}</b><div>${e.sets.map(z => `<span class="chip">${z.w}×${z.r}</span>`).join('')}</div></div>`).join('')}
+      ${open ? `<div class="logdetail">${s.ex.map(e => `<div><b>${esc((EXERCISES[e.id] || { name: e.id }).name)}</b><div>${e.sets.map(z => `<span class="chip">${setText(e.id,z)}</span>`).join('')}</div></div>`).join('')}
         ${UI.confirm === 'del:' + s.id ? `<button class="btn danger small" data-act="del-session" data-id="${s.id}">Tap again to delete</button>` : `<button class="btn ghost small dangertxt" data-act="ask" data-c="del:${s.id}">Delete workout</button>`}</div>` : ''}</div>`;
   }).join('') : '<div class="empty">Finish your first workout and it shows up here.</div>'}</div>`;
   return h;
@@ -3678,18 +3695,20 @@ async function lkAdd() {
 // ---------- Demo panel (motion / front / back muscle maps) ----------
 function demoPanel(id) {
   const clip = (window.GYM_ANATOMY_CLIPS || {})[id];
-  const v = UI.view === '3d' || (UI.view === 'anatomy' && !clip) ? 'motion' : (UI.view || 'motion');
-  const choices = clip ? [['anatomy', 'Anatomy'], ['motion', 'Motion'], ['front', 'Front'], ['back', 'Back']] : [['motion', 'Motion'], ['front', 'Front'], ['back', 'Back']];
-  const model = UI.anatomyModel || ((S.settings.profile || {}).sex === 'f' ? 'female' : 'male');
+  const ex = EXERCISES[id] || {}, anatomyOnly = !!ex.anatomyOnly;
+  const requested = UI.view || 'anatomy';
+  const v = anatomyOnly && !['front','back'].includes(requested) ? 'anatomy' : requested === '3d' || (requested === 'anatomy' && !clip) ? 'motion' : requested;
+  const choices = clip ? [['anatomy', 'Anatomy'], ...(anatomyOnly ? [] : [['motion','Motion']]), ['front','Front'], ['back','Back']] : [['motion','Motion'], ['front','Front'], ['back','Back']];
+  const model = anatomySex();
   const alternate = Boolean((window.GYM_ANATOMY_ALT || {})[id]);
-  const angle = alternate && (!UI.anatomyAngles || UI.anatomyAngles[id] !== 'primary') ? 'alternate' : 'primary';
+  const angle = alternate ? ((UI.anatomyAngles || {})[id] || anatomyDefaultAngle(id)) : 'primary';
   const videoName = clip + (angle === 'alternate' ? '_alt' : '');
   const angleButton = alternate ? `<button class="btn small ghost" data-act="anatomy-angle" data-id="${esc(id)}" aria-label="Switch anatomy viewing angle">Angle ${angle === 'alternate' ? '2' : '1'} ↻</button>` : '';
   const mt = musclesText(id);
   const seg = `<div class="segs vseg">${choices.map(([k, l]) => `<button class="${v === k ? 'on' : ''}" data-act="view" data-v="${k}">${l}</button>`).join('')}</div>`;
   const [pm, sm] = MM[id] || [[], []];
   const inner = v === 'anatomy'
-    ? `<div class="anatframe"><video controls ${window.matchMedia('(prefers-reduced-motion: reduce)').matches ? '' : 'autoplay'} loop muted playsinline preload="metadata" src="./anatomy/${esc(model)}/${esc(videoName)}.mp4" aria-label="${esc(EXERCISES[id].name)} anatomy animation" onerror="this.hidden=true;this.parentElement.querySelector('.anatreduced').hidden=false"><p>Video playback is not supported.</p></video><div class="anatreduced" hidden>Animation unavailable. Select Motion for the existing demonstration.</div></div><div class="anatcontrols"><div class="segs"><button data-act="anatomy-model" data-model="male" class="${model === 'male' ? 'on' : ''}">Male</button><button data-act="anatomy-model" data-model="female" class="${model === 'female' ? 'on' : ''}">Female</button></div>${angleButton || '<span class="small muted">Anatomy preview</span>'}</div><p class="anatnote">Shows the body motion and highlighted muscle group. Select Motion for the equipment and movement cues.</p>`
+    ? `<div class="anatframe"><video controls ${window.matchMedia('(prefers-reduced-motion: reduce)').matches ? '' : 'autoplay'} loop muted playsinline webkit-playsinline preload="metadata" poster="./anatomy-posters/${esc(model)}/${esc(clip)}.jpg" src="./anatomy/${esc(model)}/${esc(videoName)}.mp4" aria-label="${esc(EXERCISES[id].name)} anatomy animation" onerror="this.hidden=true;this.parentElement.querySelector('.anatreduced').hidden=false"><p>Video playback is not supported.</p></video><div class="anatreduced" hidden>Animation unavailable. ${anatomyOnly ? 'Use the muscle maps and written setup below.' : 'Select Motion for the existing demonstration.'}</div></div><div class="anatcontrols"><div class="segs"><button data-act="anatomy-model" data-model="male" class="${model === 'male' ? 'on' : ''}">Male</button><button data-act="anatomy-model" data-model="female" class="${model === 'female' ? 'on' : ''}">Female</button></div>${angleButton || '<span class="small muted">Anatomy preview</span>'}</div><p class="anatnote">Shows body motion and the highlighted muscle group. ${anatomyOnly ? 'Equipment is not shown; follow the setup and cues below.' : 'Select Motion for the equipment and movement cues.'}</p>`
     : v === 'motion'
     ? `${demoSvg(id, 'big')}<div class="phase" data-phase="${id}"></div><div class="dctl"><button data-act="dpause">${DEMO.paused ? '\u25b6 Play' : '\u23f8 Pause'}</button><button data-act="dspeed" class="${DEMO.speed < 1 ? 'on' : ''}">\ud83d\udc22 Slow</button></div><div class="legend"><span><i class="lp"></i>Movement path</span><span class="muted">Tap Front or Back to see the muscles worked</span></div>`
     : `<svg class="demo big map" viewBox="0 0 260 330">${bodyMap(id, v)}</svg><div class="legend"><span><i class="lm"></i>Main muscles</span><span><i class="ls2"></i>Also working</span></div>`;
@@ -3697,7 +3716,7 @@ function demoPanel(id) {
 }
 // ---------- Exercise library ----------
 const CABLE = new Set(['cable_kickback', 'cable_pullover', 'tri_pushdown', 'tri_overhead', 'seated_row', 'face_pull', 'cable_curl', 'cable_fly', 'straight_pd', 'cable_crunch']);
-function equipOf(id) { const e = EXERCISES[id] || {}; return e.free ? 'Dumbbell' : e.bar ? 'Barbell' : e.bw ? 'Bodyweight' : CABLE.has(id) ? 'Cable' : 'Machine'; }
+function equipOf(id) { const e = EXERCISES[id] || {}; return e.equipment || (e.free ? 'Dumbbell' : e.bar ? 'Barbell' : e.bw ? 'Bodyweight' : CABLE.has(id) ? 'Cable' : 'Machine'); }
 function libMatches() {
   const L = UI.lib, q = L.q.trim().toLowerCase();
   return Object.keys(EXERCISES).filter(id => {
@@ -3720,7 +3739,7 @@ function viewLibrary() {
   return `<div class="card"><div class="phead"><h3>Exercises</h3>${L.parts.length || L.eq.length || L.q ? '<button class="btn small ghost" data-act="lib-clear">Clear</button>' : ''}</div>
     <input id="lib-q" placeholder="Search exercises" value="${esc(L.q)}" autocomplete="off">
     <label>Body part</label>${partChips(L.parts, 'lib-part')}
-    <label>Equipment</label><div class="chips parts">${['Machine', 'Cable', 'Dumbbell', 'Barbell', 'Bodyweight'].map(e => `<button class="pchip ${L.eq.includes(e) ? 'on' : ''}" data-act="lib-eq" data-e="${e}">${e}</button>`).join('')}</div></div>
+    <label>Equipment</label><div class="chips parts">${['Machine', 'Cable', 'Dumbbell', 'Barbell', 'Bodyweight', 'Ab wheel'].map(e => `<button class="pchip ${L.eq.includes(e) ? 'on' : ''}" data-act="lib-eq" data-e="${e}">${e}</button>`).join('')}</div></div>
     <div class="list" id="lib-list">${libList()}</div>`;
 }
 function addToSection(id) {
@@ -3888,7 +3907,9 @@ const PARTS = {
   bb_hip_thrust: ['Glutes', 'Hamstrings'], cable_kickback: ['Glutes'], db_back_ext: ['Back', 'Glutes', 'Hamstrings'], cable_pullover: ['Back'], decline_situp: ['Abs'],
   cable_fly: ['Chest'], straight_pd: ['Back'], cable_crunch: ['Abs'], assisted_pullup: ['Back', 'Biceps'], machine_dip: ['Triceps', 'Chest'], back_ext: ['Back', 'Glutes', 'Hamstrings'], pushup: ['Chest', 'Triceps', 'Shoulders'], hanging_knee: ['Abs'],
 };
+for (const [id, ex] of Object.entries(anatomyCatalog)) PARTS[id] = ex.parts;
 const COMPOUND = new Set(['bb_hip_thrust', 'chest_press', 'incline_press', 'db_bench', 'shoulder_press', 'db_shoulder_press', 'lat_pulldown', 'seated_row', 'chest_row', 'db_row', 'leg_press', 'hack_squat', 'goblet_squat', 'db_rdl', 'db_lunge', 'db_bss', 'db_stepup', 'db_hip_thrust', 'db_sumo', 'db_incline', 'bb_bench', 'bb_squat', 'bb_deadlift', 'bb_row', 'bb_ohp', 'assisted_pullup', 'machine_dip', 'pushup']);
+for (const [id, ex] of Object.entries(anatomyCatalog)) if (ex.compound) COMPOUND.add(id);
 const BIG = new Set(['Chest', 'Back', 'Quads', 'Shoulders']);
 function exercisesFor(parts) {
   const primary = [], secondary = [];
@@ -3907,7 +3928,7 @@ function autoPick(parts) {
   }
   return out.slice(0, 8);
 }
-function defaultsFor(id) { return COMPOUND.has(id) ? r(id, 3, 8, 12, 90) : r(id, 3, 10, 15, 60); }
+function defaultsFor(id) { return isTimed(id) ? r(id, 3, 20, 40, 60) : COMPOUND.has(id) ? r(id, 3, 8, 12, 90) : r(id, 3, 10, 15, 60); }
 function suggestFirst(day) { const have = day.ex.map(e => e.id); const id = exercisesFor(day.parts || []).find(x => !have.includes(x)) || Object.keys(PARTS).find(x => !have.includes(x)) || 'chest_press'; return defaultsFor(id); }
 function partsName(parts) { return parts.length ? (parts.length > 3 ? parts.slice(0, 3).join(' + ') + ' +' : parts.join(' + ')) : 'Custom'; }
 // ---- workout length: more exercises = more time, more time = more exercises ----
@@ -4081,7 +4102,7 @@ function viewSplits() {
           s += `<label>Body parts for this day</label>${partChips(d.parts || [], 'day-part', `data-di="${di}"`)}
             <button class="btn ghost" data-act="day-suggest" data-di="${di}">✨ Fill with suggested exercises${(d.parts || []).length ? '' : ' (pick parts first)'}</button>`;
           s += d.ex.map((e, ei) => `<div class="redit"><select data-rt="${di}.${ei}.id">${exOpts(e.id)}</select>
-            <div class="rnums"><label>Sets<input data-rt="${di}.${ei}.sets" type="number" inputmode="numeric" value="${e.sets}"></label><label>Min reps<input data-rt="${di}.${ei}.lo" type="number" inputmode="numeric" value="${e.lo}"></label><label>Max reps<input data-rt="${di}.${ei}.hi" type="number" inputmode="numeric" value="${e.hi}"></label><label>Rest s<input data-rt="${di}.${ei}.rest" type="number" inputmode="numeric" value="${e.rest}"></label></div>
+            <div class="rnums"><label>Sets<input data-rt="${di}.${ei}.sets" type="number" inputmode="numeric" value="${e.sets}"></label><label>Min ${unitFor(e.id)}<input data-rt="${di}.${ei}.lo" type="number" inputmode="numeric" value="${e.lo}"></label><label>Max ${unitFor(e.id)}<input data-rt="${di}.${ei}.hi" type="number" inputmode="numeric" value="${e.hi}"></label><label>Rest s<input data-rt="${di}.${ei}.rest" type="number" inputmode="numeric" value="${e.rest}"></label></div>
             <div class="rbtns"><button class="btn small ghost" data-act="rt-up" data-di="${di}" data-ei="${ei}" ${ei === 0 ? 'disabled' : ''}>↑ Move up</button><button class="btn small ghost dangertxt" data-act="rt-del" data-di="${di}" data-ei="${ei}">Remove</button></div></div>`).join('');
           s += `<button class="btn ghost" data-act="rt-add" data-di="${di}">+ Add exercise</button>`;
         }
@@ -4212,7 +4233,7 @@ document.addEventListener('click', ev => {
     case 'set-code': { const v = ($('#gc-in').value || '').trim(); if (!v) break; GROUP.code = v; localSet('gymapp.code', v); UI.sheet = null; Sync.col = null; render(); initSync(); break; }
     case 'del-prof': if (UI.confirm !== 'delprof:' + b.dataset.id) { UI.confirm = 'delprof:' + b.dataset.id; render(); } else { UI.confirm = null; deleteProfile(b.dataset.id); toast('Person deleted'); } break;
     case 'view': UI.view = b.dataset.v; render(); break;
-    case 'anatomy-angle': { const id = b.dataset.id; if ((window.GYM_ANATOMY_ALT || {})[id]) { UI.anatomyAngles = UI.anatomyAngles || {}; UI.anatomyAngles[id] = UI.anatomyAngles[id] === 'primary' ? 'alternate' : 'primary'; render(); } break; }
+    case 'anatomy-angle': { const id = b.dataset.id; if ((window.GYM_ANATOMY_ALT || {})[id]) { UI.anatomyAngles = UI.anatomyAngles || {}; UI.anatomyAngles[id] = (UI.anatomyAngles[id] || anatomyDefaultAngle(id)) === 'primary' ? 'alternate' : 'primary'; render(); } break; }
     case 'anatomy-model': if (['male','female'].includes(b.dataset.model)) { UI.anatomyModel = b.dataset.model; render(); } break;
     case 'hv': UI.hv = b.dataset.v; render(); break;
     case 'dpause': DEMO.paused = !DEMO.paused; b.textContent = DEMO.paused ? '\u25b6 Play' : '\u23f8 Pause'; break;
@@ -4288,7 +4309,7 @@ document.addEventListener('change', ev => {
   if (el.dataset.day) { const [di, f] = el.dataset.day.split('.'); const d = edSplit().days[+di]; if (f === 'key') { if (el.value === 'rest') { d.key = 'rest'; } else { d.key = 'custom'; d.parts = d.parts || []; d.ex = d.ex || []; } touch('settings'); render(); } if (f === 'name') render(); }
   if (el.id === 'lk-unit') lkPreview();
   if (el.dataset.opt) { S.settings[el.dataset.opt] = el.checked; touch('settings'); }
-  if (el.dataset.rt) { const [di, ei, f] = el.dataset.rt.split('.'); const e = edSplit().days[+di].ex[+ei]; e[f] = f === 'id' ? el.value : Math.max(f === 'rest' ? 0 : 1, Math.round(num(el.value))); if (e.lo > e.hi) e.hi = e.lo; touch('settings'); if (f === 'id') render(); }
+  if (el.dataset.rt) { const [di, ei, f] = el.dataset.rt.split('.'); const e = edSplit().days[+di].ex[+ei]; if (f === 'id' && isTimed(e.id) !== isTimed(el.value)) Object.assign(e, defaultsFor(el.value)); else e[f] = f === 'id' ? el.value : Math.max(f === 'rest' ? 0 : 1, Math.round(num(el.value))); if (e.lo > e.hi) e.hi = e.lo; touch('settings'); if (f === 'id') render(); }
   if (el.dataset.act === 'prog-ex') { UI.progEx = el.value; render(); }
   if (el.dataset.act === 'rk-ex') { UI.rk.l = el.value; render(); }
   if (el.dataset.act === 'wgoal-in') { const v = Math.round(num(el.value)); if (v >= 16 && v <= 300) { S.settings.waterGoal = v; touch('settings'); } render(); }
