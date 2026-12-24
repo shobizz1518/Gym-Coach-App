@@ -198,7 +198,7 @@ http.createServer(async (req, res) => {
     if (!f.startsWith(ROOT) || /server\.js|data\.json|package|render\.yaml|node_modules|\.git/.test(path.relative(ROOT, f))) return send(res, 404, 'Not found', { 'Content-Type': 'text/plain' });
     fs.readFile(f, (err, buf) => {
       if (err) return send(res, 404, 'Not found', { 'Content-Type': 'text/plain' });
-      send(res, 200, buf, { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream', 'Cache-Control': f.endsWith('.html') ? 'no-cache' : 'public, max-age=3600' });
+      send(res, 200, buf, { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream', 'Cache-Control': (f.endsWith('.html') || path.basename(f) === 'anatomy-manifest.js') ? 'no-cache' : 'public, max-age=3600' });
     });
   } catch (e) {
     console.error(e);
